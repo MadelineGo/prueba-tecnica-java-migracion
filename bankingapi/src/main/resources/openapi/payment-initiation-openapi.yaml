@@ -1,0 +1,264 @@
+openapi: 3.0.3
+info:
+  title: Payment Initiation API
+  version: 1.0.0
+  description: >
+    REST API that modernizes the legacy SOAP PaymentOrderService. Aligns with
+    BIAN Payment Initiation Service Domain and PaymentOrder behavior qualifier.
+servers:
+  - url: https://api.example.com
+    description: Production
+  - url: https://sandbox.api.example.com
+    description: Sandbox
+paths:
+  /payment-initiation/payment-orders:
+    post:
+      summary: Initiate PaymentOrder
+      description: Creates a new payment order instruction (BIAN PaymentOrder BQ).
+      operationId: initiatePaymentOrder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaymentOrderCreateRequest"
+            examples:
+              submitPaymentOrder:
+                summary: Example derived from legacy SubmitPaymentOrderRequest
+                value:
+                  externalReference: EXT-123
+                  debtorAccount:
+                    iban: EC12DEBTOR
+                  creditorAccount:
+                    iban: EC98CREDITOR
+                  instructedAmount:
+                    amount: 150.75
+                    currency: USD
+                  remittanceInformation: Factura 001-123
+                  requestedExecutionDate: 2025-10-31
+      responses:
+        "201":
+          description: Payment order accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentOrderCreateResponse"
+              examples:
+                accepted:
+                  summary: Sample derived from SubmitPaymentOrderResponse
+                  value:
+                    paymentOrderId: PO-0001
+                    paymentOrderStatus: ACCEPTED
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "409":
+          description: Duplicate externalReference or conflicting resource
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                duplicateReference:
+                  value:
+                    code: CONFLICT
+                    message: externalReference EXT-123 already exists
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /payment-initiation/payment-orders/{paymentOrderId}:
+    get:
+      summary: Retrieve PaymentOrder
+      description: Returns full payment order details.
+      operationId: retrievePaymentOrder
+      parameters:
+        - $ref: "#/components/parameters/PaymentOrderId"
+      responses:
+        "200":
+          description: Payment order retrieved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentOrder"
+              examples:
+                settled:
+                  summary: Sample from GetPaymentOrderStatusResponse enriched with request data
+                  value:
+                    paymentOrderId: PO-0001
+                    externalReference: EXT-123
+                    debtorAccount:
+                      iban: EC12DEBTOR
+                    creditorAccount:
+                      iban: EC98CREDITOR
+                    instructedAmount:
+                      amount: 150.75
+                      currency: USD
+                    remittanceInformation: Factura 001-123
+                    requestedExecutionDate: 2025-10-31
+                    paymentOrderStatus: SETTLED
+                    statusUpdatedAt: 2025-10-30T16:25:30Z
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /payment-initiation/payment-orders/{paymentOrderId}/status:
+    get:
+      summary: Retrieve PaymentOrder status
+      description: Lightweight status polling endpoint.
+      operationId: retrievePaymentOrderStatus
+      parameters:
+        - $ref: "#/components/parameters/PaymentOrderId"
+      responses:
+        "200":
+          description: Status retrieved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentOrderStatus"
+              examples:
+                settled:
+                  summary: Sample derived from GetPaymentOrderStatusResponse
+                  value:
+                    paymentOrderId: PO-0001
+                    paymentOrderStatus: SETTLED
+                    statusUpdatedAt: 2025-10-30T16:25:30Z
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+components:
+  parameters:
+    PaymentOrderId:
+      in: path
+      name: paymentOrderId
+      required: true
+      schema:
+        type: string
+      description: Unique identifier of the PaymentOrder resource.
+  responses:
+    BadRequestError:
+      description: Invalid input supplied.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          examples:
+            invalidDate:
+              value:
+                code: VALIDATION_ERROR
+                message: requestedExecutionDate must be in the future
+    NotFoundError:
+      description: Resource not found.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          examples:
+            notFound:
+              value:
+                code: NOT_FOUND
+                message: Payment order PO-0001 not found
+    InternalServerError:
+      description: Unexpected server error.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          examples:
+            genericError:
+              value:
+                code: INTERNAL_ERROR
+                message: Unexpected error processing request
+  schemas:
+    PaymentOrderCreateRequest:
+      type: object
+      required:
+        - externalReference
+        - debtorAccount
+        - creditorAccount
+        - instructedAmount
+        - requestedExecutionDate
+      properties:
+        externalReference:
+          type: string
+          description: External idempotency reference from the initiating channel.
+        debtorAccount:
+          $ref: "#/components/schemas/AccountReference"
+        creditorAccount:
+          $ref: "#/components/schemas/AccountReference"
+        instructedAmount:
+          $ref: "#/components/schemas/Amount"
+        remittanceInformation:
+          type: string
+        requestedExecutionDate:
+          type: string
+          format: date
+    PaymentOrderCreateResponse:
+      type: object
+      required:
+        - paymentOrderId
+        - paymentOrderStatus
+      properties:
+        paymentOrderId:
+          type: string
+        paymentOrderStatus:
+          type: string
+          description: Current lifecycle state (ACCEPTED, SETTLED, etc.).
+    PaymentOrder:
+      allOf:
+        - $ref: "#/components/schemas/PaymentOrderCreateRequest"
+        - type: object
+          required:
+            - paymentOrderId
+            - paymentOrderStatus
+            - statusUpdatedAt
+          properties:
+            paymentOrderId:
+              type: string
+            paymentOrderStatus:
+              type: string
+            statusUpdatedAt:
+              type: string
+              format: date-time
+    PaymentOrderStatus:
+      type: object
+      required:
+        - paymentOrderId
+        - paymentOrderStatus
+        - statusUpdatedAt
+      properties:
+        paymentOrderId:
+          type: string
+        paymentOrderStatus:
+          type: string
+        statusUpdatedAt:
+          type: string
+          format: date-time
+    AccountReference:
+      type: object
+      required:
+        - iban
+      properties:
+        iban:
+          type: string
+    Amount:
+      type: object
+      required:
+        - amount
+        - currency
+      properties:
+        amount:
+          type: number
+          format: bigdecimal
+        currency:
+          type: string
+          minLength: 3
+          maxLength: 3
+    ErrorResponse:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+        message:
+          type: string

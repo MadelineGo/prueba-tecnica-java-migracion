@@ -1,0 +1,47 @@
+# General OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*.tmp
+*.log
+
+# IntelliJ IDEA / Android Studio
+.idea/
+*.iml
+*.ipr
+*.iws
+
+# Eclipse / STS
+.classpath
+.project
+.settings/
+.apt_generated/
+.factorypath
+.springBeans
+.sts4-cache
+
+# VS Code
+.vscode/
+
+# Maven / Gradle / Java
+target/
+build/
+.mvn/wrapper/maven-wrapper.jar
+*.class
+*.jar
+*.war
+*.ear
+
+# Test / coverage
+.surefire-*
+.failsafe-*
+jacoco.exec
+/bankingapi/target/
+
+# Docker / containers
+*.pid
+
+# Misc
+HELP.md
+
